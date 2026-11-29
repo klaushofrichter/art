@@ -27,8 +27,4 @@ is where notes are written *before* a release, not an archive of them.
      -->
 ## [Unreleased]
 
-- Privacy: the downloadable originals no longer carry the camera's GPS position.
-  `scripts/sync-assets.sh` removes it before every upload (losslessly: same pixels,
-  colour profile and other camera data), and the content check refuses a picture
-  that still has one. The originals already online are cleaned the same way.
-
+- CI: every job has a timeout (about 3× its longest recent run), so a hang stops instead of running for 6 hours.
