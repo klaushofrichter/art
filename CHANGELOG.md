@@ -27,4 +27,3 @@ is where notes are written *before* a release, not an archive of them.
      -->
 ## [Unreleased]
 
-- CI: every job has a timeout (about 3× its longest recent run), so a hang stops instead of running for 6 hours.
