@@ -173,8 +173,9 @@ by `src/version.ts`, which feeds `GET /health`. Local builds and tests see `dev`
 the deploy's smoke test checks — a deploy that shipped a broken `index.json`
 would show the wrong counts rather than passing quietly.
 
-Release notes come from the commits since the previous release, preceded by
-anything under `## [Unreleased]` in `CHANGELOG.md`. **The deploy clears that
+Release notes start with the commits since the previous release, each with
+its subject and message (`scripts/release-notes.sh`, kube-setup baseline
+requirement 8), followed by anything under `## [Unreleased]` in `CHANGELOG.md`. **The deploy clears that
 section after each release**: the step after the release takes the lines it
 published out of `CHANGELOG.md` on `main` (`scripts/clear-unreleased.sh`,
 tested in `test/clear-unreleased.test.ts`) and pushes "Clear the changelog
