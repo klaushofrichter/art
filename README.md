@@ -576,8 +576,9 @@ pictures), so a simple queue is enough.
   `e2e` as required checks, enforced for admins too. Merging deploys via an
   in-cluster self-hosted runner and cuts a release.
 
-Release notes are whatever sits under `## [Unreleased]` in `CHANGELOG.md`,
-then the commits since the last release. After the release, the deploy takes
+Release notes list the commits since the last release, each with its subject
+and message (`scripts/release-notes.sh`), then whatever sits under
+`## [Unreleased]` in `CHANGELOG.md`. After the release, the deploy takes
 the lines it published out of that section on `main` ("Clear the changelog
 after vX [skip ci]"); `scripts/check-changelog.sh` still fails a PR into
 `production` that would republish the previous release's notes, in case that
