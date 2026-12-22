@@ -113,6 +113,34 @@ export async function expectAllPicturesLoaded(page: Page): Promise<void> {
     .toEqual([]);
 }
 
+/** Every picture drawn as a CSS background (the lobby covers, the blurred copy
+ *  behind a work) has arrived and decoded: document.images does not see these.
+ *  Before leaving a page, wait for both kinds: Firefox reports a picture still
+ *  on its way as "Image corrupt or truncated". */
+export async function expectBackgroundsLoaded(page: Page): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const urls = new Set(
+            Array.from(document.querySelectorAll<HTMLElement>('[style*="background-image"]'))
+              .map((el) => (el.style.backgroundImage.match(/url\("(.*)"\)/) || [])[1])
+              .filter(Boolean),
+          );
+          const broken = await Promise.all(
+            Array.from(urls, async (u) => {
+              const img = new Image();
+              img.src = u;
+              try { await img.decode(); return null; } catch { return u; }
+            }),
+          );
+          return broken.filter(Boolean);
+        }),
+      { timeout: 30_000, message: 'backgrounds that did not load' },
+    )
+    .toEqual([]);
+}
+
 /** Every lobby cover that has been asked for is painted and really decoded.
  *  The covers are CSS backgrounds, so document.images does not see them. */
 export async function expectCoversLoaded(page: Page, count: number): Promise<void> {
