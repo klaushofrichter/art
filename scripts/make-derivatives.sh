@@ -45,6 +45,18 @@ fi
 
 made=0 skipped=0 kept=0
 
+# want <out> <width> <encoder options…> — add one copy of $file to the list
+# ffmpeg is given, unless the copy is already newer than the original.
+want() {
+  local out="$1" w="$2"; shift 2
+  if [ -z "${FORCE:-}" ] && [ -f "$out" ] && [ "$out" -nt "$file" ]; then
+    kept=$((kept + 1)); return
+  fi
+  mkdir -p "$(dirname "$out")"
+  outputs+=(-vf "scale=${w}:-2:flags=lanczos" "$@" "$out")
+  made=$((made + 1))
+}
+
 # Room directories only, and never a width directory we made ourselves.
 for room in "$SRC"/*/; do
   [ -d "$room" ] || continue
@@ -59,34 +71,22 @@ for room in "$SRC"/*/; do
               -of csv=p=0 "$file" 2>/dev/null || echo 0)
     [ "${width:-0}" -gt 0 ] || { echo "  ? $name — cannot read size, left alone"; continue; }
 
+    # Every copy this picture still needs, made by one ffmpeg: a run per copy
+    # decoded a 12-megapixel original ten times over, for the same bytes.
+    outputs=()
     for w in "${WIDTHS[@]}"; do
       # No upscaling, and no copy that is barely smaller than the original.
       if [ "$w" -ge "$width" ]; then skipped=$((skipped + 1)); continue; fi
-      out="${room}w${w}/${name}"
-      if [ -z "${FORCE:-}" ] && [ -f "$out" ] && [ "$out" -nt "$file" ]; then
-        kept=$((kept + 1)); continue
-      fi
-      mkdir -p "${room}w${w}"
-      ffmpeg -y -loglevel error -i "$file" \
-        -vf "scale=${w}:-2:flags=lanczos" -q:v "$QUALITY" "$out"
-      made=$((made + 1))
+      # The resized picture, and the WebP of it. The original is never
+      # converted: it stays exactly the file that was shot, and it is what
+      # the download link serves.
+      want "${room}w${w}/${name}" "$w" -q:v "$QUALITY"
+      want "${room}w${w}/${name%.*}.webp" "$w" \
+        -c:v libwebp -quality "$WEBP_QUALITY" -compression_level 6
     done
-
-    # And the WebP of each, same widths, same rule about not upscaling. The
-    # original is never converted: it stays exactly the file that was shot,
-    # and it is what the download link serves.
-    for w in "${WIDTHS[@]}"; do
-      if [ "$w" -ge "$width" ]; then continue; fi
-      outw="${room}w${w}/${name%.*}.webp"
-      if [ -z "${FORCE:-}" ] && [ -f "$outw" ] && [ "$outw" -nt "$file" ]; then
-        kept=$((kept + 1)); continue
-      fi
-      mkdir -p "${room}w${w}"
-      ffmpeg -y -loglevel error -i "$file" \
-        -vf "scale=${w}:-2:flags=lanczos" \
-        -c:v libwebp -quality "$WEBP_QUALITY" -compression_level 6 "$outw"
-      made=$((made + 1))
-    done
+    if [ ${#outputs[@]} -gt 0 ]; then
+      ffmpeg -y -loglevel error -i "$file" "${outputs[@]}"
+    fi
   done
 done
 

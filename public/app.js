@@ -68,6 +68,25 @@
     return n;
   }
   function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); return n; }
+  function button(cls, text) {
+    var b = el('button', cls, text);
+    b.type = 'button';
+    return b;
+  }
+  /* Light the i-th child of a list, and only that one. */
+  function markOn(list, i) {
+    Array.prototype.forEach.call(list.children, function (n, j) { n.classList.toggle('on', j === i); });
+  }
+  /* The column of dots down the right edge, one per panel or picture. */
+  function Dots(count, go) {
+    var dots = el('div', 'dots');
+    for (var i = 0; i < count; i++) (function (i) {
+      var d = el('i', 'no-drag');
+      d.onclick = function (ev) { ev.stopPropagation(); go(i); };
+      dots.append(d);
+    })(i);
+    return dots;
+  }
   /* niceDate and money are kept in step by hand with formatDate and
      formatMoney in src/format.ts, the way webpName below is with its server
      counterpart: the server renders the same dates and prices into the
@@ -335,8 +354,7 @@
     var m = el('div', 'menu');
     var head = el('div', 'mhead');
     if (onTitle) {
-      var home = el('button', 'mtitle no-drag', title);
-      home.type = 'button';
+      var home = button('mtitle no-drag', title);
       home.onclick = function (ev) { ev.stopPropagation(); api.close(); onTitle(); };
       head.append(home);
     } else {
@@ -344,12 +362,10 @@
     }
     var list = el('div', 'mlist');
     var foot = el('div', 'mfoot');
-    var close = el('button', 'mclose', 'Close');
-    close.type = 'button';
+    var close = button('mclose', 'Close');
     foot.append(close);
     items.forEach(function (it, i) {
-      var b = el('button', 'mitem no-drag');
-      b.type = 'button';
+      var b = button('mitem no-drag');
       var th = el('img', it.src ? 'th' : 'th blank');
       if (it.src) { th.dataset.src = it.src; th.alt = ''; th.loading = 'lazy'; }
       var label = el('div');
@@ -375,9 +391,7 @@
       close: function () { veil.classList.remove('on'); m.classList.remove('on'); },
       toggle: function () { m.classList.contains('on') ? api.close() : api.open(); },
       isOpen: function () { return m.classList.contains('on'); },
-      mark: function (i) {
-        Array.prototype.forEach.call(list.children, function (n, j) { n.classList.toggle('on', j === i); });
-      }
+      mark: function (i) { markOn(list, i); }
     };
     close.onclick = function (ev) { ev.stopPropagation(); api.close(); };
     veil.onclick = function (ev) { ev.stopPropagation(); api.close(); };
@@ -573,8 +587,7 @@
       el('div', 'n', room.title),
       blurb
     );
-    var btn = el('button', 'enter no-drag', room.type === 'about' ? 'Read more →' : 'Enter the room →');
-    btn.type = 'button';
+    var btn = button('enter no-drag', room.type === 'about' ? 'Read more →' : 'Enter the room →');
     btn.onclick = function (ev) { ev.stopPropagation(); enterRoom(room); };
     cap.append(btn);
     p.append(cap);
@@ -586,10 +599,9 @@
   lobby.append(rail);
 
   var lobbyRail;
-  var roomsBtn = el('button', 'chrome fade-idle no-drag', 'Rooms');
+  var roomsBtn = button('chrome fade-idle no-drag', 'Rooms');
   var lobbyNav = el('div', 'navstack');
   lobbyNav.append(roomsBtn);
-  roomsBtn.type = 'button';
   var lobbyMenu = Menu('Lobby', ROOMS.map(function (r) {
     return {
       src: r.cover ? bestUrl(r.id, r.cover, THUMB_PX) : null,
@@ -606,23 +618,17 @@
     history.replaceState(null, '', location.pathname);
     showWelcome();
   }
-  var ldots = el('div', 'dots');
-  ROOMS.forEach(function (r, i) {
-    var d = el('i', 'no-drag');
-    d.onclick = function (ev) { ev.stopPropagation(); lobbyRail.go(i); };
-    ldots.append(d);
-  });
+  var ldots = Dots(ROOMS.length, function (i) { lobbyRail.go(i); });
   function syncLobby(i) {
     wanderAt(i);
     lobbyMenu.mark(i);
-    Array.prototype.forEach.call(ldots.children, function (d, j) { d.classList.toggle('on', j === i); });
+    markOn(ldots, i);
     var r = ROOMS[i];
     history.replaceState(null, '', r ? '#' + r.id : '#');
   }
   /* Fill the screen. The browser's own full screen, not the room's — it makes
      the gallery the whole window and stays on as you move through it. */
-  var fsBtn = el('button', 'chrome c-tr icon fade-idle no-drag');
-  fsBtn.type = 'button';
+  var fsBtn = button('chrome c-tr icon fade-idle no-drag');
   function syncFs() {
     var on = !!document.fullscreenElement;
     var label = on ? 'Leave full screen' : 'Fill the screen';
@@ -701,13 +707,13 @@
   }
 
   /* Into a room the way the menu does it: the lobby moves to that panel
-     first, quietly, so leaving the room comes back to it. Returns what
-     enterRoom does — the room's rail, or null for the About room. */
-  function openRoom(room) {
+     first, quietly, so leaving the room comes back to it. `at` is the
+     picture to land on. */
+  function openRoom(room, at) {
     var i = ROOMS.indexOf(room);
     lobbyRail.go(i, true);
     syncLobby(i);
-    return enterRoom(room);
+    enterRoom(room, at);
   }
 
   /* ================= ROOM ================= */
@@ -718,7 +724,10 @@
      it. */
   var here = null;
 
-  function enterRoom(room) {
+  /* `at` is the picture to open on; without it, the first. A shared link used
+     to go in at the first picture and then move, so the one it named had to
+     share the connection with that one and with both its neighbours. */
+  function enterRoom(room, at) {
     if (room.type === 'about') return enterAbout(room);
     if (!room.works.length) return;
     lobbyMenu.close();
@@ -751,12 +760,7 @@
     var sheet = el('div', 'sheet');
     info.append(sheet);
     var mini = el('div', 'mini');
-    var dots = el('div', 'dots');
-    room.works.forEach(function (w, i) {
-      var d = el('i', 'no-drag');
-      d.onclick = function (ev) { ev.stopPropagation(); roomRail.go(i); };
-      dots.append(d);
-    });
+    var dots = Dots(room.works.length, function (i) { roomRail.go(i); });
     var count = el('div', 'count');
     /* The second axis. A work is usually one photograph, but a painting can
        also have a shot of it framed on a wall and a close-up of the
@@ -764,9 +768,8 @@
        left and right of the picture, while up and down keep meaning the next
        work. The whole axis is absent for a work with nothing extra to show:
        no arrows, no caption, no hint that anything is missing. */
-    var vprev = el('button', 'viewnav prev fade-idle no-drag', '\u2039');
-    var vnext = el('button', 'viewnav next fade-idle no-drag', '\u203a');
-    vprev.type = 'button'; vnext.type = 'button';
+    var vprev = button('viewnav prev fade-idle no-drag', '\u2039');
+    var vnext = button('viewnav next fade-idle no-drag', '\u203a');
     vprev.title = 'Previous view'; vnext.title = 'Next view';
     /* Says what this photograph is and how many there are. Sonali's feedback
        was that three affordances already on the page went unnoticed, so an
@@ -778,12 +781,10 @@
       el('span', 'by-key', 'Space for the title \u00b7 Return or Esc to go back'),
       el('span', 'by-touch', 'Tap to bring the room back')
     );
-    var back = el('button', 'chrome fade-idle no-drag', '← Lobby');
-    back.type = 'button';
-    var picsBtn = el('button', 'chrome fade-idle no-drag', 'Content');
+    var back = button('chrome fade-idle no-drag', '← Lobby');
+    var picsBtn = button('chrome fade-idle no-drag', 'Content');
     var roomNav = el('div', 'navstack');
     roomNav.append(back, picsBtn);
-    picsBtn.type = 'button';
     view.append(info, mini, dots, count, backhint, roomNav, vprev, vnext, vcap);
 
     /* strict tree: no way sideways to another room from in here */
@@ -880,7 +881,7 @@
     function paint(i) {
       var w = room.works[i];
       picsMenu.mark(i);
-      Array.prototype.forEach.call(dots.children, function (d, j) { d.classList.toggle('on', j === i); });
+      markOn(dots, i);
       clear(count).append(
         el('b', null, String(i + 1).padStart(2, '0')),
         document.createTextNode(' / ' + String(room.works.length).padStart(2, '0'))
@@ -983,8 +984,10 @@
       return true;
     }
 
+    var arrived = false;
     var roomRail = Rail(rrail, function (i) {
       paint(i);
+      if (!arrived) return;   /* the way in fetches its own, below */
       /* jumping somewhere new: fetch that one now, and its neighbours next */
       showPicture(i);
       showPicture(i + 1);
@@ -1063,10 +1066,11 @@
       showFrame: showFrame
     };
     alignAll(view);
-    showPicture(0, function () {
+    if (at > 0) roomRail.go(at);
+    arrived = true;
+    showPicture(roomRail.index(), function () {
       loadOneByOne(byDistance(room.works.length, roomRail.index()), showPicture);
     });
-    return roomRail;
   }
 
   function enterAbout(room) {
@@ -1085,8 +1089,7 @@
     pane.append(bg, scrim, aboutBody(room));
     view.append(pane);
 
-    var back = el('button', 'chrome fade-idle no-drag', '← Lobby');
-    back.type = 'button';
+    var back = button('chrome fade-idle no-drag', '← Lobby');
     var nav = el('div', 'navstack');
     nav.append(back);
     view.append(nav);
@@ -1107,7 +1110,6 @@
     view.focus({ preventScroll: true });
     liveRoom = view;
     here = { room: room, leave: leave };
-    return null;
   }
 
   var resizeTimer = 0;
@@ -1142,8 +1144,7 @@
       }
       for (var j = 0; j < room.works.length; j++) {
         if (room.works[j].uid === uid) {
-          var rail = openRoom(room);
-          if (rail) rail.go(j);
+          openRoom(room, j);
           return true;
         }
       }
@@ -1162,9 +1163,7 @@
     lobbyRail.go(idx, true);
     syncLobby(idx);
     if (parts[1] && ROOMS[idx].type !== 'about') {
-      var r = enterRoom(ROOMS[idx]);
-      var w = ROOMS[idx].works.findIndex(function (x) { return x.slug === parts[1]; });
-      if (r && w > -1) r.go(w);
+      enterRoom(ROOMS[idx], ROOMS[idx].works.findIndex(function (x) { return x.slug === parts[1]; }));
     }
   })();
 
@@ -1257,7 +1256,7 @@
       var rooms = ROOMS;
       if (roomQuery) {
         var r = findRoom(roomQuery);
-        if (!r.one) return { error: 'No single room matches "' + roomQuery + '". Rooms: ' + roomNames() + '.' };
+        if (!r.one) return noRoom(roomQuery);
         rooms = [r.one];
       }
       var all = [];
@@ -1273,7 +1272,10 @@
       }
       return { error: 'No picture matches "' + query + '". find-works lists them.' };
     }
-    function roomNames() { return ROOMS.map(function (r) { return r.title; }).join(', '); }
+    function noRoom(query, also) {
+      return { error: 'No single room matches "' + query + '". Rooms: ' +
+        ROOMS.map(function (r) { return r.title; }).join(', ') + (also || '') + '.' };
+    }
 
     /* One picture as the page describes it. The price is only there when the
        page would show one; the manifest has none for sold work to give. */
@@ -1299,10 +1301,9 @@
 
     function dismissGreeting() { if (greeting) greeting(); }
 
-    function goToRoom(room) {
+    function goToRoom(room, at) {
       dismissGreeting();
-      if (!here || here.room !== room) openRoom(room);
-      return here;
+      if (!here || here.room !== room) openRoom(room, at);
     }
 
     function whereAmI() {
@@ -1366,7 +1367,7 @@
           var rooms = ROOMS.filter(function (r) { return r.type !== 'about'; });
           if (input.room) {
             var r = findRoom(input.room);
-            if (!r.one) return { error: 'No single room matches "' + input.room + '". Rooms: ' + roomNames() + '.' };
+            if (!r.one) return noRoom(input.room);
             rooms = [r.one];
           }
           var max = input.maxPrice == null || input.maxPrice === '' ? null : amount(input.maxPrice);
@@ -1417,7 +1418,7 @@
             return whereAmI();
           }
           var r = findRoom(q);
-          if (!r.one) return { error: 'No single room matches "' + q + '". Rooms: ' + roomNames() + ', or "lobby".' };
+          if (!r.one) return noRoom(q, ', or "lobby"');
           goToRoom(r.one);
           return whereAmI();
         }
@@ -1442,7 +1443,7 @@
           input = input || {};
           var hit = findWork(input.work, input.room);
           if (hit.error) return hit;
-          goToRoom(hit.room);
+          goToRoom(hit.room, hit.index);
           here.rail.go(hit.index);
           if (input.view != null && input.view !== '') {
             var frames = here.frames();

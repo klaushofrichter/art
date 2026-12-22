@@ -1,10 +1,10 @@
-import { Room, Work } from '../content';
+import { Room, Sized, Work, isOffered } from '../content';
 import { escapeHtml, inlineMarkup, plainText } from '../markdown';
 import { page } from './layout';
 import { appVersion } from '../version';
 import { REPO_URL } from '../site';
 import { galleryImage, roomImage, workImage, workDescription } from '../share';
-import { buyPath, pictureTag } from '../urls';
+import { buyPath, permalinkPath, pictureTag } from '../urls';
 
 const BLURB = 'Paintings and photographs by Klaus Hofrichter.';
 
@@ -17,6 +17,11 @@ export interface Focus {
   work: Work | null;
 }
 
+/** A picture as the browser takes it: a filename, some numbers and a hex cache
+ *  key — never a URL. The browser builds the path from a constant prefix. A
+ *  work, a view and a cover all ship this same shape. */
+const shipped = ({ file, widths, webp, v }: Sized) => ({ file, widths, webp, v });
+
 /** What the browser needs. The images themselves stay on disk. */
 function manifest(rooms: Room[]) {
   return rooms.map((r) => ({
@@ -26,12 +31,7 @@ function manifest(rooms: Room[]) {
     title: r.title,
     subtitle: r.subtitle,
     description: r.description,
-    // A filename, some numbers and a hex cache key — never a URL. The
-    // browser builds the path from a constant prefix, same as it does for a
-    // work, and this is the same shape a work carries so it can.
-    cover: r.cover && {
-      file: r.cover.file, widths: r.cover.widths, webp: r.cover.webp, v: r.cover.v,
-    },
+    cover: r.cover && shipped(r.cover),
     about: r.about,
     // Identifiers, not URLs. The browser builds every src and href from a
     // constant prefix plus an encoded id, so a hand-edited index.json cannot
@@ -39,10 +39,7 @@ function manifest(rooms: Room[]) {
     works: r.works.map((w) => ({
       slug: w.slug,
       uid: w.uid,
-      file: w.file,
-      widths: w.widths,
-      webp: w.webp,
-      v: w.v,
+      ...shipped(w),
       title: w.title,
       date: w.date,
       artist: w.artist,
@@ -52,18 +49,14 @@ function manifest(rooms: Room[]) {
       description: w.description,
       // A sold or not-for-sale picture ships no price at all, rather than a
       // price the page is trusted to hide.
-      price: w.status === 'available' || w.status === 'reserved' ? w.price : undefined,
+      price: isOffered(w) ? w.price : undefined,
       currency: w.currency,
       status: w.status,
       includes: w.includes,
-      // Filenames and numbers, like everything else here. Omitted entirely
-      // when there are none, so the manifest does not grow an empty array
-      // per work and the client can test the field itself.
+      // Omitted entirely when there are none, so the manifest does not grow
+      // an empty array per work and the client can test the field itself.
       views: w.views.length
-        ? w.views.map((v) => ({
-            file: v.file, widths: v.widths, webp: v.webp, v: v.v,
-            caption: v.caption, kind: v.kind,
-          }))
+        ? w.views.map((v) => ({ ...shipped(v), caption: v.caption, kind: v.kind }))
         : undefined,
     })),
   }));
@@ -84,8 +77,7 @@ function fallback(rooms: Room[]): string {
       // Without JavaScript this is a plain grid of thumbnails, so the
       // smallest copy is the right one to offer first.
       return `<li><a href="${buyPath(r.id, w.slug)}">` +
-        pictureTag(r.id, w, '(max-width: 700px) 45vw, 300px', w.title,
-          'loading="lazy"' + (w.width && w.height ? ` width="${w.width}" height="${w.height}"` : '')) +
+        pictureTag(r.id, w, '(max-width: 700px) 45vw, 300px', w.title, 'loading="lazy"') +
         `<span class="t">${escapeHtml(w.title)}</span></a></li>`;
     }).join('');
     return `<section><h2>${escapeHtml(r.title)}</h2><ul>${items}</ul></section>`;
@@ -95,23 +87,19 @@ function fallback(rooms: Room[]): string {
 
 export function renderGallery(rooms: Room[], focus: Focus | null = null): string {
   const first = rooms.find((r) => r.type === 'pictures');
-  const subject = focus?.work
-    ? focus.work.title
-    : focus?.room
-      ? focus.room.title
-      : null;
-  const uid = focus ? focus.work?.uid || focus.room.uid : '';
+  // The picture a permalink names, or the room when it names a room.
+  const subject = focus && (focus.work ?? focus.room);
   return page({
-    title: subject ? `${subject} — Klaus Hofrichter` : 'Art — Klaus Hofrichter',
+    title: subject ? `${subject.title} — Klaus Hofrichter` : 'Art — Klaus Hofrichter',
     description: focus?.work
       ? workDescription(focus.room, focus.work)
       : plainText(focus?.room.description) || plainText(first?.description) || BLURB,
-    path: uid ? `/?id=${encodeURIComponent(uid)}` : '/',
-    image: focus?.work
-      ? workImage(focus.room, focus.work)
-      : focus?.room
-        ? roomImage(focus.room)
-        : galleryImage(rooms),
+    path: subject ? permalinkPath(subject.uid) : '/',
+    image: !focus
+      ? galleryImage(rooms)
+      : focus.work
+        ? workImage(focus.room, focus.work)
+        : roomImage(focus.room),
     head: `<script type="application/json" id="manifest">${
       JSON.stringify(manifest(rooms)).replace(/</g, '\\u003c')
     }</script>`,

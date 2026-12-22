@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
-import { ASSETS, tempAssets } from './setup';
+import { ASSETS, editRoom, tempAssets } from './setup';
 
 /** Run the content gate the way sync-assets.sh does, and report what a
  *  maintainer would actually see. */
@@ -51,5 +51,42 @@ describe('the content gate', () => {
     fs.rmSync(gone);
     const r = check(dir);
     expect(r.out).not.toContain('ENOENT');
+  });
+
+  /** What the gate says about the fixtures after one edit to "shapes". */
+  const refusal = (edit: (json: any, dir: string) => void) => {
+    const dir = tempAssets('art-gate');
+    editRoom(dir, 'shapes', (json) => edit(json, path.join(dir, 'shapes')));
+    const r = check(dir);
+    expect(r.code).toBe(1);
+    return r.out;
+  };
+
+  it('refuses a status it does not know', () => {
+    expect(refusal((j) => { j.works[0].status = 'slod'; })).toContain('status "slod"');
+  });
+
+  it('refuses a price that is not a plain number', () => {
+    expect(refusal((j) => { j.works[0].price = '$340'; })).toContain('price "$340"');
+  });
+
+  it('refuses a list where text belongs', () => {
+    expect(refusal((j) => { j.works[0].description = ['a', 'b']; })).toContain('"description"');
+  });
+
+  it('refuses an id used twice, in one room or across two', () => {
+    expect(refusal((j) => { j.works[0].uid = j.works[1].uid; })).toContain('uid "fixtall1"');
+    expect(refusal((j) => { j.works[0].uid = 'fixprint'; })).toContain('uid "fixprint"');
+  });
+
+  it('refuses a format the site does not serve', () => {
+    const heic = (dir: string) => fs.copyFileSync(path.join(dir, 'wide.jpg'), path.join(dir, 'new.heic'));
+    expect(refusal((j, dir) => { heic(dir); j.works[0].file = 'new.heic'; })).toContain('new.heic');
+    expect(refusal((j, dir) => { heic(dir); j.works[0].views = [{ file: 'new.heic' }]; })).toContain('new.heic');
+    expect(refusal((j, dir) => { heic(dir); j.collection.cover = 'new.heic'; })).toContain('new.heic');
+  });
+
+  it('refuses a filename that is only right on a Mac', () => {
+    expect(refusal((j) => { j.works[0].file = 'Wide.JPG'; })).toContain('is called wide.jpg');
   });
 });

@@ -28,5 +28,3 @@ is where notes are written *before* a release, not an archive of them.
      -->
 ## [Unreleased]
 
-- Tests: the visit through every page waits until all pictures have arrived, backgrounds included, before it goes to the next page. Firefox reported one still loading as "Image corrupt or truncated", which failed the live check after v2026.12.22.1; the picture was intact.
-

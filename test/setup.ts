@@ -3,7 +3,7 @@ import os from 'os';
 import path from 'path';
 import { onTestFinished } from 'vitest';
 import { createApp } from '../src/app';
-import { loadRooms } from '../src/content';
+import { Room, Work, loadRooms } from '../src/content';
 
 /** Tests run against fixtures they own, not against the gallery's real
  *  content — so a change of price or title is never a test failure, and the
@@ -31,6 +31,26 @@ export function tempDir(label = 'art'): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `${label}-`));
   onTestFinished(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
+}
+
+/** A fresh app on the fixtures. A new one each call, because the rate
+ *  limiter's counters live in the app. */
+export const app = () => createApp(rooms, ASSETS);
+
+/** The fixture rooms with one work's fields replaced, for a test about a
+ *  status or a URL no fixture has. */
+export function withWork(roomId: string, slug: string, patch: Partial<Work>): Room[] {
+  return rooms.map((r) => r.id !== roomId ? r : {
+    ...r, works: r.works.map((w) => (w.slug === slug ? { ...w, ...patch } : w)),
+  });
+}
+
+/** Edit one room's index.json in a copy made by tempAssets. */
+export function editRoom(dir: string, room: string, edit: (json: any) => void): void {
+  const file = path.join(dir, room, 'index.json');
+  const json = JSON.parse(fs.readFileSync(file, 'utf8'));
+  edit(json);
+  fs.writeFileSync(file, JSON.stringify(json));
 }
 
 /** A live app serving whatever is in `dir` — the usual partner of

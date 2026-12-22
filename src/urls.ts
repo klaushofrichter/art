@@ -10,8 +10,9 @@ import { escapeHtml } from './markdown';
    browser; it is a separate, unbundled script, so its copies are kept in step
    by hand. */
 
-const at = (roomId: string, file: string) =>
-  `/assets/${encodeURIComponent(roomId)}/${encodeURIComponent(file)}`;
+/** Every one of them carries the version token. */
+const at = (roomId: string, pic: Sized, file: string, dir = '') =>
+  `/assets/${encodeURIComponent(roomId)}/${dir}${encodeURIComponent(file)}?v=${pic.v}`;
 
 /** The WebP beside a resized copy keeps the basename and changes the
  *  extension. The browser has to build the same name. */
@@ -23,12 +24,17 @@ export function webpName(file: string): string {
  *  a link preview points at — never what is drawn on screen when a smaller
  *  copy exists. */
 export function pictureUrl(roomId: string, pic: Sized): string {
-  return `${at(roomId, pic.file)}?v=${pic.v}`;
+  return at(roomId, pic, pic.file);
 }
 
 /** The site's own purchase page for a work. */
 export function buyPath(roomId: string, slug: string): string {
   return `/buy/${encodeURIComponent(roomId)}/${encodeURIComponent(slug)}`;
+}
+
+/** A permalink to a room or a picture, by its own id. */
+export function permalinkPath(uid: string): string {
+  return `/?id=${encodeURIComponent(uid)}`;
 }
 
 /** Every copy of a picture carries the same version token as the picture
@@ -37,7 +43,7 @@ export function buyPath(roomId: string, slug: string): string {
  *  year-long cache on /assets would strand a replaced picture. */
 function sizedUrls(roomId: string, pic: Sized, name: string): string {
   return pic.widths
-    .map((w) => `/assets/${encodeURIComponent(roomId)}/w${w}/${encodeURIComponent(name)}?v=${pic.v} ${w}w`)
+    .map((w) => `${at(roomId, pic, name, `w${w}/`)} ${w}w`)
     .join(', ');
 }
 
@@ -60,7 +66,9 @@ export function webpSrcset(roomId: string, pic: Sized): string {
 
 /** A whole <picture>: the WebP source when every width has one, then the
  *  JPEG <img> with its srcset — each attribute left out rather than written
- *  empty. `img` is the rest of the <img> tag's attributes, already escaped;
+ *  empty. The picture's own size goes on it when it is known, so the browser
+ *  keeps its box before it arrives instead of the text below jumping down
+ *  when it lands. `img` is the rest of the <img> tag's attributes, already escaped;
  *  `alt` is plain text and escaped here. The three pages that draw a picture
  *  each assembled this by hand. */
 export function pictureTag(
@@ -70,7 +78,9 @@ export function pictureTag(
   const set = srcset(roomId, pic);
   return '<picture>' +
     (webp ? `<source type="image/webp" srcset="${webp}" sizes="${sizes}">` : '') +
-    `<img${img ? ` ${img}` : ''} src="${pictureUrl(roomId, pic)}"` +
+    `<img${img ? ` ${img}` : ''}` +
+    (pic.width && pic.height ? ` width="${pic.width}" height="${pic.height}"` : '') +
+    ` src="${pictureUrl(roomId, pic)}"` +
     (set ? ` srcset="${set}" sizes="${sizes}"` : '') +
     ` alt="${escapeHtml(alt)}"></picture>`;
 }

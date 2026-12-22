@@ -6,8 +6,8 @@ import { SITE_URL } from '../site';
 
 /* The faces used above the fold on every page. They are declared in app.css,
    which the browser only parses after fetching it — preloading starts them in
-   parallel instead. The 500-weight mono is used on the legal pages only and is
-   left to load on demand. */
+   parallel instead. The 500-weight mono sets only the Demo ribbon and the legal
+   pages' headings, and is left to load on demand. */
 const PRELOAD_FONTS = [
   '/fonts/bodoni-moda-v28-latin.woff2',
   '/fonts/archivo-v25-latin.woff2',

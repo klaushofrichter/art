@@ -18,18 +18,18 @@ export function buyRouter(rooms: () => Room[]): Router {
       ));
       return;
     }
-    // index.json may point a work at somewhere else entirely. The gallery
-    // always links to this canonical path, so the redirect lives here rather
-    // than in the browser — the client never handles a URL from content.
-    // buyPath is also what content.ts fills in as the default purchaseUrl, so
-    // the two cannot drift. When they did, a room id that needed encoding made
-    // every work in it look like it pointed somewhere else, and each one
-    // redirected to itself for ever. The content itself also sets
-    // purchase_url to this same path, which is why this is a comparison and
-    // not "is it set".
-    const canonical = buyPath(found.room.id, found.work.slug);
-    if (found.work.purchaseUrl && found.work.purchaseUrl !== canonical) {
-      res.redirect(302, found.work.purchaseUrl);
+    // index.json may point a work at a payment page somewhere else. The
+    // gallery always links to this canonical path, so the redirect lives here
+    // rather than in the browser — the client never handles a URL from
+    // content. Without one, content.ts fills in this same path, built by the
+    // same buyPath, which is why this is a comparison: when the two drifted,
+    // every work in the room redirected to itself for ever.
+    //
+    // Only while it can be bought. A sold work's payment link still takes
+    // money, and marking it sold has to be enough to stop that.
+    const { purchaseUrl, slug, status } = found.work;
+    if (status === 'available' && purchaseUrl !== buyPath(found.room.id, slug)) {
+      res.redirect(302, purchaseUrl);
       return;
     }
     res.status(200).type('html').send(renderBuy(found.room, found.work));
