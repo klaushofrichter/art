@@ -4,7 +4,7 @@
  * fetches no more than it needs, nothing errors along the way, and the
  * gallery is still a readable index without JavaScript.
  */
-import { test, expect, site, open, LIVE, manifest, watchProblems, reportCspViolations, scrollThrough, expectAllPicturesLoaded, expectCoversLoaded, expectPlateLoaded, frontPicture } from './helpers';
+import { test, expect, site, open, LIVE, manifest, watchProblems, reportCspViolations, scrollThrough, expectAllPicturesLoaded, expectBackgroundsLoaded, expectCoversLoaded, expectPlateLoaded, frontPicture } from './helpers';
 import type { Page } from '@playwright/test';
 
 async function trackLayoutShift(page: Page) {
@@ -133,6 +133,8 @@ test('@live no console errors or CSP violations through a full visit', async ({ 
   for (const path of ['/', `/?id=${room.uid}`, `/buy/${room.id}/${room.works[0].slug}`, '/terms', '/privacy']) {
     await page.goto(path);
     await scrollThrough(page);
+    await expectAllPicturesLoaded(page);
+    await expectBackgroundsLoaded(page);
   }
   expect(problems).toEqual([]);
 });
