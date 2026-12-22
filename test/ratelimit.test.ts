@@ -1,16 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import express from 'express';
 import request from 'supertest';
-import { createApp } from '../src/app';
 import {
   LIMIT,
   TRUSTED_PROXIES,
   galleryLimiter,
   isInternalAddress,
 } from '../src/ratelimit';
-import { ASSETS, rooms } from './setup';
-
-const app = () => createApp(rooms, ASSETS);
+import { countWorks } from '../src/content';
+import { app, rooms } from './setup';
 
 /** What the live chain looks like: the visitor, then Kourier, then the
  *  queue-proxy. Supertest itself connects over loopback, which is trusted
@@ -140,7 +138,7 @@ describe('only pages are counted', () => {
       }
     }
     expect(last.status).toBe(200);
-    const works = rooms.reduce((n, r) => n + r.works.length, 0);
+    const works = countWorks(rooms);
     expect(LIMIT - Number(last.headers['ratelimit-remaining'])).toBe(1 + works);
   });
 

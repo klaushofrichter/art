@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import request from 'supertest';
-import { loadRooms } from '../src/content';
 import { signature, watchContent } from '../src/watch';
 import { ASSETS, tempAssets, appAt } from './setup';
 

@@ -2,7 +2,7 @@ import { escapeHtml } from '../markdown';
 import { page } from './layout';
 import { assetUrl } from '../fingerprint';
 import { siteImage } from '../share';
-import { LEGAL_DOCS } from '../legal';
+import { legalLinks } from './legal';
 
 /** The site's own 404, in place of Express's bare "Cannot GET" (no lang, no
  *  styling, no way back). It is a document page like the terms and the
@@ -26,7 +26,7 @@ export function renderNotFound(
   <div class="lead">
       <p>${escapeHtml(text)}</p>
   </div>
-  <nav class="legalalso">${LEGAL_DOCS.map((d) => `<a href="${d.path}">${escapeHtml(d.title)}</a>`).join('')}</nav>
+  ${legalLinks()}
 </main>`,
   });
 }

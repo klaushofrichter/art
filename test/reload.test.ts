@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import request from 'supertest';
-import { tempAssets, appAt } from './setup';
+import { appAt, editRoom, tempAssets } from './setup';
 
 let dir: string;
 
@@ -39,6 +39,18 @@ describe('reloading content under a running server', () => {
     const res = await request(app).get('/health');
     expect(res.body.rooms).toBe(3);        // unchanged
     expect((await request(app).get('/')).status).toBe(200);
+  });
+
+  it('keeps all of what it has when the new content loads but will not render', async () => {
+    const app = appAt(dir);
+    const before = app.rooms();
+    // Parses, and gets past the loader. Half a surrogate pair cannot be
+    // written into a URL, so it is building the permalink that throws.
+    editRoom(dir, 'prints', (json) => { json.works[0].uid = '\ud800'; });
+
+    expect(app.reloadContent()).toBe(false);
+    // Not only the page: /buy and /health read the rooms themselves.
+    expect(app.rooms()).toBe(before);
   });
 
   it('keeps the gallery it has when the content disappears', async () => {

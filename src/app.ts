@@ -1,6 +1,6 @@
 import express, { Express } from 'express';
 import compression from 'compression';
-import { ASSETS_DIR, Room, loadRooms } from './content';
+import { ASSETS_DIR, PICTURE, Room, loadRooms } from './content';
 import { PUBLIC_DIR } from './fingerprint';
 import { renderGallery } from './views/gallery';
 import { shareVariants } from './views/shares';
@@ -32,12 +32,19 @@ export function createApp(
   // Defaulting to loadRooms() would read ASSETS_DIR even when a caller named
   // a different directory, and then the pages and the /assets route would
   // disagree about which content they are serving.
-  let current = rooms ?? loadRooms(assetsDir);
-  let html = renderGallery(current);
-  // One pre-rendered page per permalink, so a shared ?id= previews the
-  // picture it names. Twenty-odd copies of a 12KB page; built with the
-  // content, never per request.
-  let shares = shareVariants(current);
+  //
+  // The rooms and the pages rendered from them are one value, replaced whole.
+  // Assigned one at a time, content that loaded but would not render left the
+  // new rooms in place behind the old pages, while the log said the old
+  // content had been kept.
+  const build = (from: Room[]) => ({
+    rooms: from,
+    html: renderGallery(from),
+    // One pre-rendered page per permalink, so a shared ?id= previews the
+    // picture it names. Built with the content, never per request.
+    shares: shareVariants(from),
+  });
+  let live = build(rooms ?? loadRooms(assetsDir));
 
   const app = express() as GalleryApp;
   app.disable('x-powered-by');
@@ -53,7 +60,7 @@ export function createApp(
   // compressed, so the pictures are left alone.
   app.use(compression());
 
-  app.rooms = () => current;
+  app.rooms = () => live.rooms;
 
   app.reloadContent = () => {
     try {
@@ -62,9 +69,7 @@ export function createApp(
         console.warn('content: reload found no rooms — keeping what is loaded');
         return false;
       }
-      current = next;
-      html = renderGallery(current);
-      shares = shareVariants(current);
+      live = build(next);
       return true;
     } catch (err) {
       console.warn(`content: reload failed, keeping what is loaded — ${err}`);
@@ -76,7 +81,7 @@ export function createApp(
   // inside the cluster for the life of the pod; a 429 there marks the pod
   // unready and Knative restarts it, so the probe must not share a budget
   // with anything. Being mounted first, it never reaches the limiter at all.
-  app.use(healthRouter(() => current));
+  app.use(healthRouter(app.rooms));
 
   const production = process.env.NODE_ENV === 'production';
 
@@ -86,12 +91,11 @@ export function createApp(
   // never serialises into the page. Serving the pictures out of that
   // directory was serving all of that with them.
   //
-  // An allowlist rather than a rule about index.json, because the directory
+  // An allowlist (PICTURE, in content.ts) rather than a rule about index.json, because the directory
   // is filled by a content sync rather than by this repository: an editor
   // backup, a stray note, a spreadsheet of prices, anything that happens to
   // be in the folder when someone runs the script. None of it becomes public
   // by being copied next to a picture.
-  const PICTURE = /\.(?:jpe?g|png|webp)$/i;
   app.use('/assets', (req, res, next) => {
     if (PICTURE.test(req.path)) return next();
     // 404 rather than 403: whether a particular file is there is not
@@ -101,7 +105,7 @@ export function createApp(
 
   // Everything served from here carries a version in its URL — the client
   // bundle a content hash (src/fingerprint.ts), the pictures a token built
-  // from their own size and mtime (versionOf in content.ts). So a file that
+  // from their own size and mtime (`sized` in content.ts). So a file that
   // changes is a URL that changes, and a URL that does not change can be
   // pinned for as long as we like.
   //
@@ -137,8 +141,8 @@ export function createApp(
   });
 
   app.use(legalRouter());
-  app.use(buyRouter(() => current));
-  app.use(indexRouter((uid) => (uid && shares.get(uid)) || html));
+  app.use(buyRouter(app.rooms));
+  app.use(indexRouter((uid) => (uid && live.shares.get(uid)) || live.html));
   // Last: anything no route above answered gets the site's own 404 page
   // rather than Express's bare "Cannot GET". A missing picture under /assets
   // lands here too; a non-picture there was already refused above.

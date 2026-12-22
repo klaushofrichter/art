@@ -2,9 +2,8 @@ import fs from 'fs';
 import path from 'path';
 import { createHash } from 'crypto';
 import { imageSize } from './imagesize';
-import { buyPath, pictureUrl, webpName } from './urls';
-
-export { webpName };
+import { SITE_URL } from './site';
+import { buyPath, webpName } from './urls';
 
 export type Status = 'available' | 'sold' | 'reserved' | 'nfs';
 const STATUSES: Status[] = ['available', 'sold', 'reserved', 'nfs'];
@@ -28,7 +27,6 @@ export interface Work extends Sized {
    *  even if the title (and therefore the slug) does. */
   uid: string;
   slug: string;
-  src: string;
   title: string;
   date: string;
   artist?: string;
@@ -77,10 +75,17 @@ export interface Room {
    *  reassemble those into this shape anyway before it could use any of the
    *  shared URL helpers on them. Null for a room with no cover on disk. */
   cover: Sized | null;
-  includes: string[];
   order: number;
   about?: AboutInfo;
   works: Work[];
+}
+
+/** Whether the work can still be had. A reserved one can: it is spoken for,
+ *  not gone, so it keeps its price and what comes with it. The one rule for
+ *  what may be shown or sent about a price — a sold or not-for-sale work's
+ *  never leaves the server. public/app.js asks the same in `showsIncludes`. */
+export function isOffered(work: Work): boolean {
+  return work.status === 'available' || work.status === 'reserved';
 }
 
 export const ASSETS_DIR =
@@ -93,6 +98,50 @@ function slugify(value: string): string {
     .replace(/[̀-ͯ]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'untitled';
+}
+
+/** What the site will serve from a room's folder. The allowlist behind
+ *  /assets in app.ts, and what check-assets.ts holds the content to. */
+export const PICTURE = /\.(?:jpe?g|png|webp)$/i;
+
+/* index.json is typed by hand, so each value is read for what was meant when
+   that is plain, and for the harmless reading when it is not. None of these
+   throws: scripts/check-assets.ts refuses what they cannot read before it is
+   synced, and a slip that gets past it must not stop the site from starting. */
+
+/** Text. A number is taken as its digits — a title may well be 1984. */
+export function readText(v: unknown): string | undefined {
+  return typeof v === 'string' ? v : typeof v === 'number' ? String(v) : undefined;
+}
+
+/** A sale status, whatever its capitals. None at all means available. One
+ *  nobody recognises is undefined, and the loader takes that as not for sale:
+ *  "Sold" used to put a picture back on the market with its price. */
+export function readStatus(v: unknown): Status | undefined {
+  if (v === undefined) return 'available';
+  const word = typeof v === 'string' ? v.trim().toLowerCase() : '';
+  return STATUSES.find((s) => s === word);
+}
+
+/** A price, with or without quotes round it. "$340" and "1,200" are not
+ *  guessed at. */
+export function readPrice(v: unknown): number | undefined {
+  if (typeof v === 'number') return v >= 0 ? v : undefined;
+  return typeof v === 'string' && /^\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : undefined;
+}
+
+/** Somewhere other than this site to buy a work, if index.json names one.
+ *  This site's own purchase page does not count, under any name: the content
+ *  stores that path, which goes stale the moment the work is renamed. */
+function readPaymentUrl(v: unknown): string | undefined {
+  const url = typeof v === 'string' ? v.trim() : '';
+  const here = url.startsWith(SITE_URL) ? url.slice(SITE_URL.length) : url;
+  return here.startsWith('/buy/') ? undefined : url || undefined;
+}
+
+/** The strings in a hand-written list; anything else in it is dropped. */
+function strings(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 }
 
 function readRoom(dir: string, assetsDir: string): Room | null {
@@ -108,52 +157,49 @@ function readRoom(dir: string, assetsDir: string): Room | null {
     throw new Error(`${dir}/index.json: missing collection.id`);
   }
 
-  const strings = (v: any): string[] =>
-    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
   const roomIncludes = strings(c.includes);
 
   const roomDir = path.join(assetsDir, dir);
   const availableWidths = widthDirs(roomDir);
+  const onDisk = diskCheck(roomDir, dir);
 
   const seen = new Set<string>();
   const works: Work[] = (raw.works || []).flatMap((w: any): Work[] => {
     if (!w || typeof w.file !== 'string') {
       throw new Error(`${dir}/index.json: a work is missing "file"`);
     }
-    if (!onDisk(assetsDir, dir, w.file, 'listed in index.json')) return [];
-    const status: Status = STATUSES.includes(w.status) ? w.status : 'available';
-    let slug = slugify(w.title || w.file);
+    if (!onDisk(w.file, 'listed in index.json')) return [];
+    const status = readStatus(w.status);
+    if (!status) {
+      console.warn(`content: ${dir}/${w.file} has an unknown status — shown as not for sale`);
+    }
+    const title = readText(w.title) || w.file;
+    let slug = slugify(title);
     const base = slug;
     for (let n = 2; seen.has(slug); n++) slug = `${base}-${n}`;
     seen.add(slug);
-    const pic = sized(roomDir, w.file, availableWidths);
     return [{
-      ...pic,
+      ...sized(roomDir, w.file, availableWidths),
       uid: typeof w.uid === 'string' ? w.uid : '',
       slug,
-      // The id is encoded, not trusted. It is read from a file on a volume
-      // and is deliberately not required to match the folder it came from
-      // (see Room.dir), so it is arbitrary text — and this string is put
-      // straight into a src attribute on the purchase page.
-      src: pictureUrl(c.id, pic),
-      title: w.title || w.file,
-      date: w.date || '',
-      artist: w.artist,
-      medium: w.medium,
-      dimensions: w.dimensions,
-      edition: typeof w.edition === 'string' ? w.edition : undefined,
-      description: w.description,
-      price: typeof w.price === 'number' ? w.price : undefined,
-      currency: w.currency || 'USD',
-      status,
-      purchaseUrl: w.purchase_url || buyPath(c.id, slug),
+      title,
+      date: readText(w.date) || '',
+      artist: readText(w.artist),
+      medium: readText(w.medium),
+      dimensions: readText(w.dimensions),
+      edition: readText(w.edition),
+      description: readText(w.description),
+      price: readPrice(w.price),
+      currency: readText(w.currency) || 'USD',
+      status: status ?? 'nfs',
+      purchaseUrl: readPaymentUrl(w.purchase_url) ?? buyPath(c.id, slug),
       includes: [...roomIncludes, ...strings(w.includes)],
-      views: readViews(w.views, assetsDir, dir, availableWidths),
+      views: readViews(w.views, roomDir, onDisk, availableWidths),
     }];
   });
 
   const coverFile = typeof c.cover === 'string' ? c.cover : null;
-  const cover = coverFile && fs.existsSync(path.join(roomDir, coverFile))
+  const cover = coverFile && onDisk(coverFile, 'named as the cover')
     ? sized(roomDir, coverFile, availableWidths)
     : null;
 
@@ -162,11 +208,10 @@ function readRoom(dir: string, assetsDir: string): Room | null {
     dir,
     uid: typeof c.uid === 'string' ? c.uid : '',
     type: c.type === 'about' ? 'about' : 'pictures',
-    title: c.title || c.id,
-    subtitle: c.subtitle || '',
-    description: c.description || '',
+    title: readText(c.title) || c.id,
+    subtitle: readText(c.subtitle) || '',
+    description: readText(c.description) || '',
     cover,
-    includes: roomIncludes,
     order: typeof c.order === 'number' ? c.order : 50,
     about: readAbout(raw.about),
     works,
@@ -183,11 +228,8 @@ function readRoom(dir: string, assetsDir: string): Room | null {
  *  out that a quotation mark is in the wrong place. */
 function readAbout(raw: any): AboutInfo | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
-  const body = Array.isArray(raw.body)
-    ? raw.body.filter((p: unknown): p is string => typeof p === 'string')
-    : typeof raw.body === 'string'
-      ? [raw.body]          // one paragraph, written without the brackets
-      : [];
+  // One paragraph may be written without the brackets.
+  const body = typeof raw.body === 'string' ? [raw.body] : strings(raw.body);
   const email = raw.contact && typeof raw.contact.email === 'string'
     ? raw.contact.email
     : null;
@@ -208,15 +250,17 @@ function readAbout(raw: any): AboutInfo | undefined {
  *  works themselves follow, and for the same reason — a missing supporting
  *  photograph is not worth taking the gallery down for, and the work still
  *  has its own picture to show. */
-function readViews(raw: any, assetsDir: string, dir: string, availableWidths: number[]): View[] {
+function readViews(
+  raw: any, roomDir: string, onDisk: OnDisk, availableWidths: number[],
+): View[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((v: any): View[] => {
     if (!v || typeof v.file !== 'string') return [];
-    if (!onDisk(assetsDir, dir, v.file, 'listed as a view')) return [];
+    if (!onDisk(v.file, 'listed as a view')) return [];
     const kind = v.kind === 'detail' || v.kind === 'framed' ? v.kind : 'other';
     return [{
-      ...sized(path.join(assetsDir, dir), v.file, availableWidths),
-      caption: typeof v.caption === 'string' ? v.caption : '',
+      ...sized(roomDir, v.file, availableWidths),
+      caption: readText(v.caption) || '',
       kind,
     }];
   });
@@ -236,14 +280,23 @@ function widthDirs(roomDir: string): number[] {
   }
 }
 
-/** A picture that index.json names but the sync did not carry. Warn and skip
- *  it rather than throwing: a missing file must never take down a gallery
- *  that is otherwise fine, and the same rule holds for a work and for one of
- *  its views — which is why it is said here once rather than at both. */
-function onDisk(assetsDir: string, dir: string, file: string, listedAs: string): boolean {
-  if (fs.existsSync(path.join(assetsDir, dir, file))) return true;
-  console.warn(`content: ${dir}/${file} ${listedAs} but not on disk — skipped`);
-  return false;
+type OnDisk = (file: string, listedAs: string) => boolean;
+
+/** Whether a room's folder holds a picture that index.json names. Warn and
+ *  skip one it does not rather than throwing: a missing file must never take
+ *  down a gallery that is otherwise fine, and the same rule holds for a work,
+ *  its views and the cover — which is why it is said once.
+ *
+ *  Asked of the folder's own list of names, not of existsSync: a Mac's disk
+ *  finds IMG_1.jpg when asked for img_1.JPG, and the Linux one this is served
+ *  from does not. */
+function diskCheck(roomDir: string, dir: string): OnDisk {
+  const names = new Set(fs.readdirSync(roomDir));
+  return (file, listedAs) => {
+    if (names.has(file)) return true;
+    console.warn(`content: ${dir}/${file} ${listedAs} but not on disk — skipped`);
+    return false;
+  };
 }
 
 /** One picture file as everything else needs it — a work, one of its views

@@ -1,4 +1,4 @@
-import { ENQUIRY_HOURS, SITE_URL } from './site';
+import { CONTACT_EMAIL as EMAIL, ENQUIRY_HOURS, SITE_URL } from './site';
 
 /** The two documents a payment processor asks for. They are kept as data
  *  rather than as markup so that both pages render the same way, and so the
@@ -24,7 +24,6 @@ export interface LegalDoc {
 
 /** Whoever is on the other side of the sale. */
 const SELLER = 'Klaus Hofrichter';
-const EMAIL = 'klaus@klaushofrichter.net';
 const PLACE = 'Texas, United States';
 const UPDATED = '29 August 2026';
 

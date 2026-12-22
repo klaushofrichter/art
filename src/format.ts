@@ -3,8 +3,9 @@ const MONTHS = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
-/** "2024-03" -> "March 2024". A bare year is left as it is. */
-/** Also implemented in public/app.js as `niceDate` — the client renders the
+/** "2024-03" -> "March 2024". A bare year is left as it is.
+ *
+ *  Also implemented in public/app.js as `niceDate` — the client renders the
  *  same dates into the room label. Change one and change the other. */
 export function formatDate(date: string | undefined): string {
   if (!date) return '';

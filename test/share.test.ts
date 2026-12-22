@@ -1,14 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import fs from 'fs';
-import os from 'os';
 import path from 'path';
-import { createApp } from '../src/app';
-import { ASSETS, rooms, tempAssets, tempDir } from './setup';
+import { ASSETS, app, appAt, rooms, tempAssets, tempDir } from './setup';
 import { imageSize } from '../src/imagesize';
 import { absolute } from '../src/share';
-
-const app = () => createApp(rooms, ASSETS);
 
 /** The tags a crawler reads, as a plain map. */
 function meta(html: string): Record<string, string> {
@@ -136,7 +132,7 @@ describe('a shared permalink previews what was shared', () => {
 describe('the previews follow the content', () => {
   it('a reload rebuilds them', async () => {
     const dir = tempAssets('art-share');
-    const a = createApp(undefined, dir);
+    const a = appAt(dir);
     expect(meta((await request(a).get('/?id=fixtall1')).text)['og:title']).toBe(
       'Tall — Klaus Hofrichter'
     );

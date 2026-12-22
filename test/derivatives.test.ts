@@ -2,12 +2,9 @@ import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import fs from 'fs';
 import path from 'path';
-import { createApp } from '../src/app';
-import { ASSETS, rooms, manifestOf } from './setup';
-import { srcset, webpSrcset } from '../src/share';
+import { ASSETS, app, rooms, manifestOf } from './setup';
+import { srcset, webpSrcset } from '../src/urls';
 import { imageSize } from '../src/imagesize';
-
-const app = () => createApp(rooms, ASSETS);
 
 
 const shapes = rooms.find((r) => r.id === 'shapes')!;

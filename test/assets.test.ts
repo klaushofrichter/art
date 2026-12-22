@@ -2,11 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import request from 'supertest';
-import { createApp } from '../src/app';
 import { loadRooms } from '../src/content';
-import { ASSETS, rooms, tempAssets, appAt } from './setup';
-
-const app = () => createApp(rooms, ASSETS);
+import { app, tempAssets, appAt } from './setup';
 
 describe('what /assets is allowed to serve', () => {
   it('serves the pictures and their smaller copies', async () => {
