@@ -45,6 +45,14 @@ export function withWork(roomId: string, slug: string, patch: Partial<Work>): Ro
   });
 }
 
+/** Edit one room's index.json in a copy made by tempAssets. */
+export function editRoom(dir: string, room: string, edit: (json: any) => void): void {
+  const file = path.join(dir, room, 'index.json');
+  const json = JSON.parse(fs.readFileSync(file, 'utf8'));
+  edit(json);
+  fs.writeFileSync(file, JSON.stringify(json));
+}
+
 /** A live app serving whatever is in `dir` — the usual partner of
  *  tempAssets. createApp loads the rooms itself when it is given none. */
 export function appAt(dir: string) {

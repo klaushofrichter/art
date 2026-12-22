@@ -148,7 +148,9 @@ scripts/pull-assets.sh          # copy what is live down into ./assets
 scripts/sync-assets.sh          # push it back; the site follows within ~10s
 ```
 
-`sync-assets.sh` validates before it touches the cluster, swaps the new tree
+`sync-assets.sh` validates before it touches the cluster — an unknown status, a
+price that is not a number, an id used twice, a format the site does not serve
+or a filename whose capitals are wrong is refused by name — swaps the new tree
 in atomically, and keeps the previous one as `assets.old` for a one-command
 rollback. Content ships this way rather than through CI: code goes through
 pull requests and checks, content does not.
@@ -273,6 +275,10 @@ The original paintings carry none — being one of one is the difference.
 | `sold` | no price at all — the picture still hangs |
 | `reserved` | price and what is included, in the room and on its purchase page, but no way to enquire |
 | `nfs` | never for sale |
+
+Capitals do not matter, and leaving `status` out means `available`. Anything
+else is taken as `nfs`, so a typing slip can never put a sold picture back on
+sale. `price` is a plain number; `"340"` in quotes works too, `"$340"` does not.
 
 A sold or not-for-sale price is not merely hidden in the page: it is never sent
 to the browser.
@@ -611,10 +617,11 @@ picture at a time rather than a basket, so the options are roughly: a payment
 link per picture (Stripe Payment Links or similar, no server state), a hosted
 checkout session (needs a secret and a webhook to mark a picture sold), or
 keeping the enquiry-and-invoice flow as it is. The first of those is already
-wired: every work carries a `purchase_url`, and `/buy/:room/:slug` redirects
-to it whenever it differs from the canonical path, so pointing one at a real
-payment link is a content edit and nothing else. Today they all hold the
-canonical path, so nothing redirects.
+wired: `/buy/:room/:slug` redirects to a work's `purchase_url` when that names
+somewhere else and the work is `available`, so pointing one at a real payment
+link is a content edit and nothing else, and marking the work sold switches it
+off. Today they all hold this site's own purchase path, which is ignored — it
+may go stale when a work is renamed — so nothing redirects.
 
 Whichever is chosen, `status` in `index.json` stays the source of truth for
 what is still for sale — and marking something sold is an edit on the content

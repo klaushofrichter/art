@@ -3,7 +3,7 @@
  *  the cluster, so production never sees content that will not load. */
 import fs from 'fs';
 import path from 'path';
-import { countWorks, loadRooms } from '../src/content';
+import { PICTURE, countWorks, loadRooms, readPrice, readStatus, readText } from '../src/content';
 import { hasGps } from '../src/exifgps';
 
 /** Link previews are the one place a picture's own file matters beyond being
@@ -15,6 +15,68 @@ const MIN_PREVIEW_PX = 200; // below this Facebook drops the image entirely
 
 const dir = path.resolve(process.argv[2] || 'assets');
 const rooms = loadRooms(dir);   // throws on a malformed index.json
+
+/** What index.json says that the loader cannot take as it was meant. The
+ *  loader copes — it hides, skips or drops what it cannot read, so a slip
+ *  never stops the site — which is exactly why it has to be said here, by
+ *  reading the file itself rather than what the loader made of it. */
+const TEXT = ['title', 'subtitle', 'date', 'artist', 'medium', 'dimensions',
+  'edition', 'description', 'currency'];
+const ids = new Map<string, string>();   // uid -> where it was first seen
+let mistakes = 0;
+
+function checkManifest(folder: string): void {
+  const names = fs.readdirSync(path.join(dir, folder));
+  if (!names.includes('index.json')) return;
+  const { collection, works = [] } = JSON.parse(
+    fs.readFileSync(path.join(dir, folder, 'index.json'), 'utf8'));
+
+  const wrong = (what: string) => {
+    console.error(`    ✗ ${folder}/${what}`);
+    mistakes++;
+  };
+  const checkFile = (file: unknown) => {
+    if (typeof file !== 'string') return;
+    if (!PICTURE.test(file)) {
+      wrong(`${file} is not a format the site serves — use JPEG, PNG or WebP`);
+    }
+    // Missing altogether is the loader's warning. Nearly there is a mistake:
+    // it opens on a Mac and is gone on the server.
+    const actual = names.includes(file)
+      ? undefined
+      : names.find((n) => n.toLowerCase() === file.toLowerCase());
+    if (actual) wrong(`${file} is called ${actual} on disk — capitals count on the server`);
+  };
+  const checkEntry = (entry: any, name: string) => {
+    for (const key of TEXT) {
+      if (entry[key] != null && readText(entry[key]) === undefined) {
+        wrong(`${name}: "${key}" must be text in quotes`);
+      }
+    }
+    if (typeof entry.uid !== 'string' || !entry.uid) return;
+    const first = ids.get(entry.uid);
+    if (first) wrong(`${name}: uid "${entry.uid}" is already used by ${first}`);
+    else ids.set(entry.uid, `${folder}/${name}`);
+  };
+
+  checkEntry(collection, 'collection');
+  checkFile(collection.cover);
+  for (const w of works) {
+    checkEntry(w, w.file);
+    checkFile(w.file);
+    if (Array.isArray(w.views)) for (const v of w.views) checkFile(v?.file);
+    if (!readStatus(w.status)) {
+      wrong(`${w.file}: status ${JSON.stringify(w.status)} is not one of available, sold, reserved, nfs`);
+    }
+    if (w.price != null && readPrice(w.price) === undefined) {
+      wrong(`${w.file}: price ${JSON.stringify(w.price)} must be a plain number, like 340`);
+    }
+  }
+}
+
+for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+  if (e.isDirectory()) checkManifest(e.name);
+}
 
 if (!rooms.length) {
   console.error(`check-assets: ${dir} has no rooms — refusing`);
@@ -89,6 +151,10 @@ for (const room of rooms) {
       );
     }
   }
+}
+if (mistakes) {
+  console.error(`check-assets: ${mistakes} mistake(s) in index.json — refusing`);
+  process.exit(1);
 }
 if (broken) {
   console.error(`check-assets: ${broken} room(s) misnamed — refusing`);

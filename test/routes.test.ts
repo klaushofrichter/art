@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app';
-import { ASSETS, app, rooms, manifestOf, withWork } from './setup';
+import { ASSETS, app, appAt, editRoom, rooms, manifestOf, tempAssets, withWork } from './setup';
 
 describe('GET /health', () => {
   it('reports ok with the content it loaded', async () => {
@@ -92,6 +92,35 @@ describe('GET /buy/:room/:slug', () => {
     expect(res.text).toContain('Reserved');
     expect(res.text).not.toContain('Enquire about this picture');
     expect(res.text).not.toContain('data-enquire-uid');
+  });
+
+  describe('with a purchase_url', () => {
+    const PAY = 'https://pay.example/abc';
+    const buy = (patch: Record<string, unknown>, slug = 'wide') => {
+      const dir = tempAssets('art-buy');
+      editRoom(dir, 'shapes', (json) => Object.assign(json.works[0], patch));
+      return request(appAt(dir)).get(`/buy/shapes/${slug}`);
+    };
+
+    it('sends a buyer to a payment page elsewhere', async () => {
+      const res = await buy({ purchase_url: PAY });
+      expect(res.status).toBe(302);
+      expect(res.headers.location).toBe(PAY);
+    });
+
+    it('never does once the work is not available', async () => {
+      for (const status of ['sold', 'reserved', 'nfs']) {
+        expect((await buy({ purchase_url: PAY, status })).status, status).toBe(200);
+      }
+    });
+
+    it('serves a renamed work, whose purchase_url still holds the old path', async () => {
+      for (const site of ['', 'https://art.klaushofrichter.net']) {
+        const res = await buy({ title: 'Broad', purchase_url: `${site}/buy/shapes/wide` }, 'broad');
+        expect(res.status, site).toBe(200);
+        expect(res.text).toContain('Broad');
+      }
+    });
   });
 
   it('404s on an unknown picture', async () => {

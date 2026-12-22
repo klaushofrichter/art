@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import request from 'supertest';
-import { tempAssets, appAt } from './setup';
+import { appAt, editRoom, tempAssets } from './setup';
 
 let dir: string;
 
@@ -44,11 +44,9 @@ describe('reloading content under a running server', () => {
   it('keeps all of what it has when the new content loads but will not render', async () => {
     const app = appAt(dir);
     const before = app.rooms();
-    // Parses, and gets past the loader; rendering it is what throws.
-    const file = path.join(dir, 'prints', 'index.json');
-    const json = JSON.parse(fs.readFileSync(file, 'utf8'));
-    json.works[0].description = 5;
-    fs.writeFileSync(file, JSON.stringify(json));
+    // Parses, and gets past the loader. Half a surrogate pair cannot be
+    // written into a URL, so it is building the permalink that throws.
+    editRoom(dir, 'prints', (json) => { json.works[0].uid = '\ud800'; });
 
     expect(app.reloadContent()).toBe(false);
     // Not only the page: /buy and /health read the rooms themselves.

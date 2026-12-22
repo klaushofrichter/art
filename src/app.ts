@@ -1,6 +1,6 @@
 import express, { Express } from 'express';
 import compression from 'compression';
-import { ASSETS_DIR, Room, loadRooms } from './content';
+import { ASSETS_DIR, PICTURE, Room, loadRooms } from './content';
 import { PUBLIC_DIR } from './fingerprint';
 import { renderGallery } from './views/gallery';
 import { shareVariants } from './views/shares';
@@ -91,12 +91,11 @@ export function createApp(
   // never serialises into the page. Serving the pictures out of that
   // directory was serving all of that with them.
   //
-  // An allowlist rather than a rule about index.json, because the directory
+  // An allowlist (PICTURE, in content.ts) rather than a rule about index.json, because the directory
   // is filled by a content sync rather than by this repository: an editor
   // backup, a stray note, a spreadsheet of prices, anything that happens to
   // be in the folder when someone runs the script. None of it becomes public
   // by being copied next to a picture.
-  const PICTURE = /\.(?:jpe?g|png|webp)$/i;
   app.use('/assets', (req, res, next) => {
     if (PICTURE.test(req.path)) return next();
     // 404 rather than 403: whether a particular file is there is not

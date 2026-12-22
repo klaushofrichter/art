@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { loadRooms, findWork } from '../src/content';
 import { pictureUrl } from '../src/urls';
-import { ASSETS, rooms, tempDir } from './setup';
+import { ASSETS, editRoom, rooms, tempAssets, tempDir } from './setup';
 
 describe('loadRooms', () => {
   it('finds every room folder that has an index.json', () => {
@@ -71,6 +71,73 @@ describe('slug collisions', () => {
     }));
     const [loaded] = loadRooms(dir);
     expect(loaded.works.map((w) => w.slug)).toEqual(['untitled', 'untitled-2', 'untitled-3']);
+  });
+});
+
+describe('hand-typed values', () => {
+  /** The fixture's first work as it loads after `patch` is typed over it. */
+  const typed = (patch: Record<string, unknown>) => {
+    const dir = tempAssets('art-typed');
+    editRoom(dir, 'shapes', (json) => Object.assign(json.works[0], patch));
+    return loadRooms(dir).find((r) => r.id === 'shapes')!.works[0];
+  };
+
+  it('reads a status whatever its capitals', () => {
+    expect(typed({ status: 'Sold' }).status).toBe('sold');
+    expect(typed({ status: ' RESERVED ' }).status).toBe('reserved');
+  });
+
+  it('never offers a work whose status it does not understand', () => {
+    for (const status of ['slod', 'gone', '', null, 1]) {
+      expect(typed({ status }).status, String(status)).toBe('nfs');
+    }
+  });
+
+  it('still offers a work with no status at all', () => {
+    expect(typed({ status: undefined }).status).toBe('available');
+  });
+
+  it('reads a price written in quotes', () => {
+    expect(typed({ price: '340' }).price).toBe(340);
+    expect(typed({ price: '99.50' }).price).toBe(99.5);
+  });
+
+  it('does not guess at a price that is not a plain number', () => {
+    for (const price of ['$340', '1,200', 'ask', '', -5, null, true]) {
+      expect(typed({ price }).price, String(price)).toBeUndefined();
+    }
+  });
+
+  it('takes a number where text belongs, and drops anything else', () => {
+    const w = typed({ title: 1984, description: 7, medium: 3, artist: ['a'], dimensions: {} });
+    expect(w.title).toBe('1984');
+    expect(w.slug).toBe('1984');
+    expect(w.description).toBe('7');
+    expect(w.medium).toBe('3');
+    expect(w.artist).toBeUndefined();
+    expect(w.dimensions).toBeUndefined();
+  });
+
+  it('does the same for the room itself', () => {
+    const dir = tempAssets('art-typed');
+    editRoom(dir, 'shapes', (json) => {
+      Object.assign(json.collection, { title: 2024, subtitle: 5, description: 6 });
+    });
+    const room = loadRooms(dir).find((r) => r.id === 'shapes')!;
+    expect([room.title, room.subtitle, room.description]).toEqual(['2024', '5', '6']);
+  });
+
+  it('matches a filename exactly, as the server\'s disk does', () => {
+    // A Mac finds wide.jpg when asked for Wide.JPG; Linux, where this is
+    // served, does not. Dropping it here too means it is noticed here.
+    const dir = tempAssets('art-typed');
+    editRoom(dir, 'shapes', (json) => {
+      json.works[0].file = 'Wide.JPG';
+      json.collection.cover = 'Wide.JPG';
+    });
+    const room = loadRooms(dir).find((r) => r.id === 'shapes')!;
+    expect(room.works.map((w) => w.file)).not.toContain('Wide.JPG');
+    expect(room.cover).toBeNull();
   });
 });
 
