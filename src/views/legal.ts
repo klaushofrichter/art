@@ -4,11 +4,11 @@ import { page } from './layout';
 import { assetUrl } from '../fingerprint';
 import { siteImage } from '../share';
 
-/** The other document, so each page offers the one a reader is not on. */
-function crossLinks(doc: LegalDoc): string {
-  const others = LEGAL_DOCS.filter((d) => d.path !== doc.path);
-  if (!others.length) return '';
-  return `<nav class="legalalso">${others
+/** Links to the legal documents, leaving out the one a reader is on. The 404
+ *  page is on neither and offers both. */
+export function legalLinks(current?: LegalDoc): string {
+  return `<nav class="legalalso">${LEGAL_DOCS
+    .filter((d) => d !== current)
     .map((d) => `<a href="${d.path}">${escapeHtml(d.title)}</a>`)
     .join('')}</nav>`;
 }
@@ -42,7 +42,7 @@ export function renderLegal(doc: LegalDoc): string {
       ${doc.intro.map((p) => `<p>${inlineMarkup(p)}</p>`).join('\n      ')}
   </div>
       ${sections}
-  ${crossLinks(doc)}
+  ${legalLinks(doc)}
 </main>`,
   });
 }

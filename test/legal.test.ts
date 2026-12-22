@@ -1,11 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
-import { createApp } from '../src/app';
-import { ASSETS, rooms } from './setup';
+import { app } from './setup';
 import { LEGAL_DOCS, PRIVACY, TERMS } from '../src/legal';
 import { SITE_URL } from '../src/site';
-
-const app = () => createApp(rooms, ASSETS);
 
 describe('the legal pages', () => {
   it('serves both at the paths a payment processor is given', async () => {

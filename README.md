@@ -522,7 +522,7 @@ visitor.
 **The pictures carry one too**, for a different reason. They live on a volume
 and are replaced without a deploy, always under the same filename —
 `make-derivatives.sh` rewrites a derivative in place — so nothing about the
-path says the bytes changed. `versionOf` in `src/content.ts` builds a
+path says the bytes changed. `sized` in `src/content.ts` builds a
 ten-character token from the size and mtime of the original and of every
 derivative of it, and each picture URL carries it as `?v=`. Change a picture
 and its URL changes with it, which is what makes a year of `immutable`

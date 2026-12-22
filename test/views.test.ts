@@ -1,10 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
-import { createApp } from '../src/app';
 import { renderGallery } from '../src/views/gallery';
-import { ASSETS, rooms, manifestOf } from './setup';
+import { app, rooms, manifestOf } from './setup';
 
-const app = () => createApp(rooms, ASSETS);
 const shapes = rooms.find((r) => r.id === 'shapes')!;
 const wide = shapes.works.find((w) => w.slug === 'wide')!;
 const tall = shapes.works.find((w) => w.slug === 'tall')!;

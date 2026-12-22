@@ -3,8 +3,6 @@ import { plainText } from './markdown';
 import { SITE_URL } from './site';
 import { pictureUrl } from './urls';
 
-export { srcset, webpSrcset } from './urls';
-
 /** What a link preview shows. Open Graph requires absolute URLs — a crawler
  *  has no page to resolve a relative one against. */
 export interface ShareImage {
@@ -36,7 +34,7 @@ export function siteImage(iconUrl: string): ShareImage {
 
 export function workImage(room: Room, work: Work): ShareImage {
   return {
-    url: absolute(work.src),
+    url: absolute(pictureUrl(room.id, work)),
     alt: `${work.title} — ${room.title}`,
     width: work.width,
     height: work.height,
@@ -65,6 +63,5 @@ export function galleryImage(rooms: Room[]): ShareImage | null {
 
 /** The description a preview shows for a shared picture. */
 export function workDescription(room: Room, work: Work): string {
-  const parts = [plainText(work.description), work.medium, room.title].filter(Boolean);
-  return parts[0] ? String(parts[0]) : `${work.title} — ${room.title}.`;
+  return String(plainText(work.description) || work.medium || room.title);
 }

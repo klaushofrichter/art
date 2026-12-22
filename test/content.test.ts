@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { loadRooms, findWork } from '../src/content';
+import { pictureUrl } from '../src/urls';
 import { ASSETS, rooms, tempDir } from './setup';
 
 describe('loadRooms', () => {
@@ -26,7 +27,7 @@ describe('loadRooms', () => {
     // Versioned, so the year-long cache on /assets cannot strand a picture
     // that was replaced under the same filename.
     expect(wide?.v).toMatch(/^[a-f0-9]{10}$/);
-    expect(wide?.src).toBe(`/assets/shapes/wide.jpg?v=${wide?.v}`);
+    expect(pictureUrl('shapes', wide!)).toBe(`/assets/shapes/wide.jpg?v=${wide?.v}`);
     expect(wide?.purchaseUrl).toBe('/buy/shapes/wide');
   });
 
@@ -42,10 +43,9 @@ describe('loadRooms', () => {
   it('only lists works whose image is actually on disk', () => {
     const files = rooms.flatMap((r) => r.works.map((w) => `${r.id}/${w.file}`));
     expect(files.length).toBeGreaterThan(0);
-    // loadRooms drops anything missing, so every src must resolve under assets/
     for (const room of rooms) {
       for (const work of room.works) {
-        expect(work.src.startsWith(`/assets/${room.id}/`)).toBe(true);
+        expect(fs.existsSync(path.join(ASSETS, room.dir, work.file))).toBe(true);
       }
     }
   });

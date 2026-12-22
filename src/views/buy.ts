@@ -1,11 +1,10 @@
-import { Room, Work } from '../content';
+import { Room, View, Work, isOffered } from '../content';
 import { escapeHtml, inlineMarkup } from '../markdown';
 import { formatDate, formatMoney } from '../format';
 import { page } from './layout';
-import { ENQUIRY_HOURS, SITE_URL } from '../site';
+import { CONTACT_EMAIL, ENQUIRY_HOURS, SITE_URL } from '../site';
 import { workImage } from '../share';
-import { View } from '../content';
-import { buyPath, pictureTag } from '../urls';
+import { buyPath, permalinkPath, pictureTag } from '../urls';
 
 /** The picture fills most of the column on a wide screen and all of it on a
  *  phone. Shared by the WebP source and the JPEG fallback so they cannot drift. */
@@ -19,14 +18,8 @@ function enquiryBody(room: Room, work: Work): string {
     '',
     `Can you reserve it for ${ENQUIRY_HOURS} hours and connect with me?`,
     '',
-    `${SITE_URL}/?id=${encodeURIComponent(work.uid)}`,
+    SITE_URL + permalinkPath(work.uid),
   ].join('\n');
-}
-
-/** The picture's own size as attributes, so the browser keeps its box before
- *  it arrives instead of the text below jumping down when it lands. */
-function dims(p: { width?: number; height?: number }): string {
-  return p.width && p.height ? ` width="${p.width}" height="${p.height}"` : '';
 }
 
 /** The other photographs of this work, laid out under it. No slider and no
@@ -40,7 +33,7 @@ function views(room: Room, work: Work): string {
   const SIZES = '(max-width: 760px) 50vw, 30vw';
   const one = (v: View) => `<figure>
       ${pictureTag(room.id, v, SIZES, v.caption ? `${work.title} — ${v.caption}` : work.title,
-        'loading="lazy"' + dims(v))}
+        'loading="lazy"')}
       ${v.caption ? `<figcaption>${escapeHtml(v.caption)}</figcaption>` : ''}
     </figure>`;
   return `<section class="views">
@@ -53,9 +46,9 @@ export function renderBuy(room: Room, work: Work): string {
   // A reserved work still shows its price and what comes with it, the same as
   // the room does: it is spoken for, not gone. Only an available one can be
   // asked about.
-  const buyable = work.status === 'available' && work.price != null;
-  const priced = (work.status === 'available' || work.status === 'reserved') && work.price != null;
-  const promises = work.status === 'available' || work.status === 'reserved';
+  const offered = isOffered(work);
+  const priced = offered && work.price != null;
+  const buyable = priced && work.status === 'available';
   return page({
     title: `${work.title} — Klaus Hofrichter`,
     description: `${work.title}${work.medium ? `, ${work.medium}` : ''}.`,
@@ -66,7 +59,7 @@ export function renderBuy(room: Room, work: Work): string {
     body: `<main class="buywrap">
   <a class="crumb" href="/#${encodeURIComponent(room.id)}/${encodeURIComponent(work.slug)}">&larr; Back to ${escapeHtml(room.title)}</a>
   <div class="buygrid">
-    ${pictureTag(room.id, work, BUY_SIZES, work.title, 'class="buyart"' + dims(work))}
+    ${pictureTag(room.id, work, BUY_SIZES, work.title, 'class="buyart"')}
     <div class="buyside">
       <h1>${escapeHtml(work.title)}</h1>
       <p class="by">${escapeHtml(work.artist || '')}${work.date ? ` &middot; ${escapeHtml(formatDate(work.date))}` : ''}</p>
@@ -77,7 +70,7 @@ export function renderBuy(room: Room, work: Work): string {
         ${work.edition ? `<dt>Edition</dt><dd>${escapeHtml(work.edition)}</dd>` : ''}
         <dt>Room</dt><dd>${escapeHtml(room.title)}</dd>
       </dl>
-      ${work.includes.length && promises
+      ${work.includes.length && offered
         ? `<ul class="includes">${work.includes.map((i) => `<li>${inlineMarkup(i)}</li>`).join('')}</ul>`
         : ''}
       ${priced
@@ -90,8 +83,8 @@ export function renderBuy(room: Room, work: Work): string {
       ${buyable
         ? `<p class="fine">One picture at a time — there is no basket. Tell me you want it and
         I will send an invoice and arrange shipping, insured.</p>
-      <a class="buy" data-enquire-uid="${escapeHtml(work.uid)}"
-         href="mailto:klaus@klaushofrichter.net?subject=${
+      <a class="buy" data-enquire-uid="${escapeHtml(work.uid)}" data-enquire-hours="${ENQUIRY_HOURS}"
+         href="mailto:${CONTACT_EMAIL}?subject=${
            encodeURIComponent(`Interested in "${work.title}"`)
          }&body=${encodeURIComponent(enquiryBody(room, work))}">Enquire about this picture</a>
       <p class="pending-note" hidden>You asked about this one. I will reply within a day or two —

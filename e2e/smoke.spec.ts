@@ -175,7 +175,7 @@ test('the About hero is shown, and is not one of the works', async ({ page }) =>
   // hero, at whatever size and format suit this screen — the point of the
   // test is which picture it is, not which copy of it.
   expect(bg).toMatch(/\/assets\/about\/(w\d+\/)?hero\.(jpg|webp)/);
-  // It is a hero, not stock: /health still counts 15 works across the rooms.
+  // It is a hero, not stock: /health does not count it as a work.
   const health = await (await page.request.get('/health')).json();
   expect(health.works).toBe(5);
 });
@@ -285,6 +285,19 @@ test('a permalink opens the picture it names', async ({ page }) => {
   await page.goto('/?id=fixone01');            // Prints / First Print
   await expect(page.locator('.room')).toBeVisible();
   await expect(page.locator('.info h2')).toHaveText('First Print');
+});
+
+test('a permalink fetches the picture it names before the rest of the room', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => {
+    const m = /\/assets\/shapes\/(?:w\d+\/)?([a-z-]+)\./.exec(r.url());
+    if (m) asked.push(m[1]);
+  });
+  await page.goto('/?id=fixsqr01');
+  await expect(page.locator('.info h2')).toHaveText('Square');
+  // The others still come, one at a time behind it.
+  await expect.poll(() => new Set(asked).size).toBe(3);
+  expect(asked[0]).toBe('square');
 });
 
 test('a permalink to a room opens that room', async ({ page }) => {

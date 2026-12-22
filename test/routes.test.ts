@@ -1,9 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app';
-import { ASSETS, rooms, manifestOf } from './setup';
-
-const app = () => createApp(rooms, ASSETS);
+import { ASSETS, app, rooms, manifestOf, withWork } from './setup';
 
 describe('GET /health', () => {
   it('reports ok with the content it loaded', async () => {
@@ -238,14 +236,7 @@ describe('what a purchase includes', () => {
   });
 
   it('lists it for a reserved work too, as the room does', async () => {
-    const reserved = rooms.map((r) =>
-      r.id !== 'prints' ? r : {
-        ...r,
-        works: r.works.map((w) =>
-          w.slug === 'first-print' ? { ...w, status: 'reserved' as const } : w
-        ),
-      }
-    );
+    const reserved = withWork('prints', 'first-print', { status: 'reserved' });
     const res = await request(createApp(reserved, ASSETS)).get('/buy/prints/first-print');
     expect(res.text).toContain('Signed by the artist');
     expect(res.text).toContain('$50');
@@ -253,14 +244,7 @@ describe('what a purchase includes', () => {
   });
 
   it('promises nothing for work that is sold', async () => {
-    const sold = rooms.map((r) =>
-      r.id !== 'prints' ? r : {
-        ...r,
-        works: r.works.map((w) =>
-          w.slug === 'first-print' ? { ...w, status: 'sold' as const } : w
-        ),
-      }
-    );
+    const sold = withWork('prints', 'first-print', { status: 'sold' });
     const res = await request(createApp(sold, ASSETS)).get('/buy/prints/first-print');
     expect(res.text).toContain('Sold');
     expect(res.text).not.toContain('Signed by the artist');
@@ -269,11 +253,9 @@ describe('what a purchase includes', () => {
 
   it('merges the room list with anything a work adds', async () => {
     const room = rooms.find((r) => r.id === 'prints');
-    expect(room?.includes).toEqual([
-      'Signed by the artist',
-      'Comes with a note',
-    ]);
-    for (const w of room!.works) expect(w.includes).toEqual(room!.includes);
+    for (const w of room!.works) {
+      expect(w.includes).toEqual(['Signed by the artist', 'Comes with a note']);
+    }
     expect(rooms.find((r) => r.id === 'shapes')?.works[0].includes).toEqual([]);
   });
 });
@@ -282,36 +264,24 @@ describe('the no-JavaScript fallback derives its URLs too', () => {
   it('never puts a URL from content into an href or a src', async () => {
     // purchase_url is copied verbatim out of index.json, so interpolating it
     // would let a hand-edited file put "javascript:" behind a link.
-    const poisoned = rooms.map((r) =>
-      r.id !== 'shapes' ? r : {
-        ...r,
-        works: r.works.map((w) =>
-          w.slug === 'wide'
-            ? { ...w, purchaseUrl: 'javascript:alert(1)', src: '" onerror="alert(1)' }
-            : w
-        ),
-      }
-    );
+    const poisoned = withWork('shapes', 'wide', {
+      purchaseUrl: 'javascript:alert(1)', file: '" onerror="alert(1).jpg',
+    });
     const res = await request(createApp(poisoned, ASSETS)).get('/');
     expect(res.text).not.toContain('javascript:alert(1)');
-    expect(res.text).not.toContain('onerror=');
+    // The markup only: the manifest carries the filename as JSON, where a
+    // quote is escaped and nothing reads it as an attribute.
+    expect(res.text.split('<noscript>')[1]).not.toContain('" onerror=');
     // and it still links to the right place
     expect(res.text).toContain('href="/buy/shapes/wide"');
     const wide = poisoned.find((r) => r.id === 'shapes')!.works[0];
-    expect(res.text).toContain(`src="/assets/shapes/wide.jpg?v=${wide.v}"`);
+    expect(res.text).toContain(`src="/assets/shapes/%22%20onerror%3D%22alert(1).jpg?v=${wide.v}"`);
   });
 });
 
 describe('a custom purchase_url is honoured server-side', () => {
   it('redirects the canonical page to wherever the JSON points', async () => {
-    const custom = rooms.map((r) =>
-      r.id !== 'shapes' ? r : {
-        ...r,
-        works: r.works.map((w) =>
-          w.slug === 'wide' ? { ...w, purchaseUrl: 'https://example.com/shop/wide' } : w
-        ),
-      }
-    );
+    const custom = withWork('shapes', 'wide', { purchaseUrl: 'https://example.com/shop/wide' });
     const res = await request(createApp(custom, ASSETS)).get('/buy/shapes/wide');
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe('https://example.com/shop/wide');

@@ -52,12 +52,13 @@ describe('a room id from content cannot break out of the markup', () => {
     // stop testing anything. That is exactly what happened to the cover
     // assertion below when Room.cover became a nested object.
     const coverUrl = pictureUrl(room.id, room.cover!);
-    for (const url of [room.works[0].src, coverUrl, room.works[0].purchaseUrl]) {
+    const workUrl = pictureUrl(room.id, room.works[0]);
+    for (const url of [workUrl, coverUrl, room.works[0].purchaseUrl]) {
       expect(typeof url).toBe('string');
       expect(url).not.toContain('"');
       expect(url).not.toContain(' ');
     }
-    expect(room.works[0].src).toContain(encodeURIComponent(NASTY));
+    expect(workUrl).toContain(encodeURIComponent(NASTY));
     expect(coverUrl).toContain(encodeURIComponent(NASTY));
   });
 });

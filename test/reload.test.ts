@@ -41,6 +41,20 @@ describe('reloading content under a running server', () => {
     expect((await request(app).get('/')).status).toBe(200);
   });
 
+  it('keeps all of what it has when the new content loads but will not render', async () => {
+    const app = appAt(dir);
+    const before = app.rooms();
+    // Parses, and gets past the loader; rendering it is what throws.
+    const file = path.join(dir, 'prints', 'index.json');
+    const json = JSON.parse(fs.readFileSync(file, 'utf8'));
+    json.works[0].description = 5;
+    fs.writeFileSync(file, JSON.stringify(json));
+
+    expect(app.reloadContent()).toBe(false);
+    // Not only the page: /buy and /health read the rooms themselves.
+    expect(app.rooms()).toBe(before);
+  });
+
   it('keeps the gallery it has when the content disappears', async () => {
     // a half-finished sync, or a volume that failed to mount
     const app = appAt(dir);

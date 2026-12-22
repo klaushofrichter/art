@@ -1,4 +1,4 @@
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import type { Request } from 'express';
 
 /** The cluster's pod and service networks. Every hop between the visitor and
@@ -43,8 +43,8 @@ let warned = false;
  *  bucket, so a busy afternoon would 429 people who had loaded three pages.
  *  Rather than trust that the chain is what we think it is, refuse to limit
  *  at all when the address we resolved is one of ours. Failing open costs us
- *  nothing here and fails closed would cost us the site. It also exempts the
- *  readiness probe, which reaches /health from inside the cluster. */
+ *  nothing here and failing closed would cost us the site. The readiness
+ *  probe does not depend on this: /health is mounted ahead of the limiter. */
 export function shouldSkip(req: Request): boolean {
   if (!isInternalAddress(req.ip)) return false;
   if (!warned) {

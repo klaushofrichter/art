@@ -2,9 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { createHash } from 'crypto';
 import { imageSize } from './imagesize';
-import { buyPath, pictureUrl, webpName } from './urls';
-
-export { webpName };
+import { buyPath, webpName } from './urls';
 
 export type Status = 'available' | 'sold' | 'reserved' | 'nfs';
 const STATUSES: Status[] = ['available', 'sold', 'reserved', 'nfs'];
@@ -28,7 +26,6 @@ export interface Work extends Sized {
    *  even if the title (and therefore the slug) does. */
   uid: string;
   slug: string;
-  src: string;
   title: string;
   date: string;
   artist?: string;
@@ -77,10 +74,17 @@ export interface Room {
    *  reassemble those into this shape anyway before it could use any of the
    *  shared URL helpers on them. Null for a room with no cover on disk. */
   cover: Sized | null;
-  includes: string[];
   order: number;
   about?: AboutInfo;
   works: Work[];
+}
+
+/** Whether the work can still be had. A reserved one can: it is spoken for,
+ *  not gone, so it keeps its price and what comes with it. The one rule for
+ *  what may be shown or sent about a price — a sold or not-for-sale work's
+ *  never leaves the server. public/app.js asks the same in `showsIncludes`. */
+export function isOffered(work: Work): boolean {
+  return work.status === 'available' || work.status === 'reserved';
 }
 
 export const ASSETS_DIR =
@@ -93,6 +97,11 @@ function slugify(value: string): string {
     .replace(/[̀-ͯ]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'untitled';
+}
+
+/** The strings in a hand-written list; anything else in it is dropped. */
+function strings(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 }
 
 function readRoom(dir: string, assetsDir: string): Room | null {
@@ -108,8 +117,6 @@ function readRoom(dir: string, assetsDir: string): Room | null {
     throw new Error(`${dir}/index.json: missing collection.id`);
   }
 
-  const strings = (v: any): string[] =>
-    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
   const roomIncludes = strings(c.includes);
 
   const roomDir = path.join(assetsDir, dir);
@@ -126,16 +133,10 @@ function readRoom(dir: string, assetsDir: string): Room | null {
     const base = slug;
     for (let n = 2; seen.has(slug); n++) slug = `${base}-${n}`;
     seen.add(slug);
-    const pic = sized(roomDir, w.file, availableWidths);
     return [{
-      ...pic,
+      ...sized(roomDir, w.file, availableWidths),
       uid: typeof w.uid === 'string' ? w.uid : '',
       slug,
-      // The id is encoded, not trusted. It is read from a file on a volume
-      // and is deliberately not required to match the folder it came from
-      // (see Room.dir), so it is arbitrary text — and this string is put
-      // straight into a src attribute on the purchase page.
-      src: pictureUrl(c.id, pic),
       title: w.title || w.file,
       date: w.date || '',
       artist: w.artist,
@@ -166,7 +167,6 @@ function readRoom(dir: string, assetsDir: string): Room | null {
     subtitle: c.subtitle || '',
     description: c.description || '',
     cover,
-    includes: roomIncludes,
     order: typeof c.order === 'number' ? c.order : 50,
     about: readAbout(raw.about),
     works,
@@ -183,11 +183,8 @@ function readRoom(dir: string, assetsDir: string): Room | null {
  *  out that a quotation mark is in the wrong place. */
 function readAbout(raw: any): AboutInfo | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
-  const body = Array.isArray(raw.body)
-    ? raw.body.filter((p: unknown): p is string => typeof p === 'string')
-    : typeof raw.body === 'string'
-      ? [raw.body]          // one paragraph, written without the brackets
-      : [];
+  // One paragraph may be written without the brackets.
+  const body = typeof raw.body === 'string' ? [raw.body] : strings(raw.body);
   const email = raw.contact && typeof raw.contact.email === 'string'
     ? raw.contact.email
     : null;

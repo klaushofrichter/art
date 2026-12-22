@@ -3,7 +3,7 @@
  *  the cluster, so production never sees content that will not load. */
 import fs from 'fs';
 import path from 'path';
-import { loadRooms } from '../src/content';
+import { countWorks, loadRooms } from '../src/content';
 import { hasGps } from '../src/exifgps';
 
 /** Link previews are the one place a picture's own file matters beyond being
@@ -21,11 +21,9 @@ if (!rooms.length) {
   process.exit(1);
 }
 
-let works = 0;
 let broken = 0;
 let located = 0;   // originals that still carry a camera GPS position
 for (const room of rooms) {
-  works += room.works.length;
   const label = room.type === 'about' ? 'about' : `${room.works.length} works`;
   console.log(`  ${room.dir.padEnd(10)} ${label}`);
 
@@ -100,4 +98,4 @@ if (located) {
   console.error(`check-assets: ${located} picture(s) with a GPS position — refusing`);
   process.exit(1);
 }
-console.log(`check-assets: ${rooms.length} rooms, ${works} works — ok`);
+console.log(`check-assets: ${rooms.length} rooms, ${countWorks(rooms)} works — ok`);
